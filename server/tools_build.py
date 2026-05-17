@@ -65,8 +65,8 @@ def register_build_tools(mcp, get_conn, get_config, get_corpus_dir):
         if not db_path.exists():
             return {"error": "No graph database found. Call init_graph() first."}
 
-        conn = get_conn()
-        config = get_config()
+        conn = get_conn(corpus_dir)
+        config = get_config(corpus_dir)
         stats = _ingest(conn, corpus_dir, config)
 
         # Embed new chunks for semantic search

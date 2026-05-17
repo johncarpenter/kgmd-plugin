@@ -23,20 +23,28 @@ from mcp.server.fastmcp import FastMCP
 # ---------------------------------------------------------------------------
 
 # documents_path comes from user_config via environment variable.
-# Falls back to cwd (the Cowork project directory) if not set.
+# Falls back to cwd (the Cowork project directory) if not set or unresolved.
 _env_path = os.environ.get("USER_CONFIG_DOCUMENTS_PATH", "").strip()
-_corpus_dir = Path(_env_path) if _env_path else Path.cwd()
+# Detect unresolved template literals (host didn't substitute)
+if _env_path.startswith("${") or not _env_path:
+    _corpus_dir = Path.cwd()
+else:
+    _corpus_dir = Path(_env_path)
 
 
 def _get_corpus_dir() -> Path:
     return _corpus_dir
 
 
-def _get_conn():
-    """Get a database connection from .kgmd/graph.db in the configured directory."""
+def _get_conn(directory: Path | None = None):
+    """Get a database connection from .kgmd/graph.db.
+
+    Uses the provided directory, or falls back to the configured _corpus_dir.
+    """
     from db import get_connection
 
-    db_path = _corpus_dir / ".kgmd" / "graph.db"
+    base = directory if directory else _corpus_dir
+    db_path = base / ".kgmd" / "graph.db"
     if not db_path.exists():
         raise FileNotFoundError(
             f"No kgmd database found at {db_path}. Call init_graph() first."
@@ -44,11 +52,12 @@ def _get_conn():
     return get_connection(db_path)
 
 
-def _get_config() -> dict:
-    """Load config from the configured corpus directory."""
+def _get_config(directory: Path | None = None) -> dict:
+    """Load config from the corpus directory."""
     from config import load_config
 
-    return load_config(_corpus_dir)
+    base = directory if directory else _corpus_dir
+    return load_config(base)
 
 
 # ---------------------------------------------------------------------------
