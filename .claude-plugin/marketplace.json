@@ -1,0 +1,13 @@
+{
+  "name": "kgmd",
+  "owner": {
+    "name": "John Carpenter"
+  },
+  "plugins": [
+    {
+      "name": "kgmd",
+      "source": "./plugins/kgmd",
+      "description": "Build and query knowledge graphs from markdown files. Extract entities, resolve duplicates, induce schemas — all powered by Claude, no API keys needed."
+    }
+  ]
+}

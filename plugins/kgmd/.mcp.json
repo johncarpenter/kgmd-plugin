@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "kgmd": {
+      "command": "python3",
+      "args": ["${pluginDir}/../../server/main.py"],
+      "env": {
+        "PYTHONPATH": "${pluginDir}/../../server"
+      }
+    }
+  }
+}

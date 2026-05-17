@@ -1,0 +1,21 @@
+# Build artifacts
+*.mcpb
+*.egg-info/
+dist/
+build/
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+
+# kgmd data (don't commit graph databases)
+.kgmd/
