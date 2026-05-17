@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "kgmd",
   "display_name": "Knowledge Graph for Markdown",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Build and query a knowledge graph from your markdown files. Extract people, projects, companies, and the relationships between them.",
   "author": {
     "name": "John Carpenter",
