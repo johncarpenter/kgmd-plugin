@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "kgmd",
   "display_name": "Knowledge Graph for Markdown",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Build and query a knowledge graph from your markdown files. Extract people, projects, companies, and the relationships between them.",
   "author": {
     "name": "John Carpenter",
@@ -10,12 +10,12 @@
   },
   "server": {
     "type": "python",
-    "entry_point": "server/main.py",
+    "entry_point": "plugins/kgmd/server/main.py",
     "mcp_config": {
       "command": "python",
-      "args": ["${__dirname}/server/main.py"],
+      "args": ["${__dirname}/plugins/kgmd/server/main.py"],
       "env": {
-        "PYTHONPATH": "${__dirname}",
+        "PYTHONPATH": "${__dirname}/plugins/kgmd",
         "USER_CONFIG_DOCUMENTS_PATH": "${user_config.documents_path}"
       }
     }

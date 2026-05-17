@@ -27,7 +27,7 @@ claude plugin install kgmd@kgmd
 
 If you only need the MCP server without skills/commands (query-only against a pre-built graph):
 
-1. Download `kgmd-desktop-0.1.0.mcpb` from releases
+1. Download `kgmd-desktop-0.2.0.mcpb` from releases
 2. Open Claude Desktop → Settings → Extensions → Install from file
 
 ## Usage
@@ -59,16 +59,16 @@ plugins/
     .mcp.json                   # MCP server configuration (local Python)
     commands/                   # Slash commands (/search, /explore, /entities, /connections)
     skills/                     # Guided workflows (build-graph, reindex, explore-graph)
-server/                         # MCP server implementation
-  main.py                       # Entry point + workflow instructions
-  tools_query.py                # 7 query tools
-  tools_build.py                # 8 build tools (Claude-driven extraction)
-  db.py                         # SQLite + sqlite-vec
-  schema.py                     # SQL DDL + Pydantic models
-  query.py                      # Graph queries
-  embed.py                      # fastembed embeddings (local)
-  config.py                     # YAML config loading
-  ingest.py                     # Markdown chunking
+    server/                     # MCP server implementation (bundled with plugin)
+      main.py                   # Entry point + workflow instructions
+      tools_query.py            # 7 query tools
+      tools_build.py            # 8 build tools (Claude-driven extraction)
+      db.py                     # SQLite + sqlite-vec
+      schema.py                 # SQL DDL + Pydantic models
+      query.py                  # Graph queries
+      embed.py                  # fastembed embeddings (local)
+      config.py                 # YAML config loading
+      ingest.py                 # Markdown chunking
 tests/                          # Test suite
 ```
 
@@ -122,8 +122,8 @@ make pack
 ### Lint
 
 ```bash
-ruff check server/ tests/
-ruff format server/ tests/
+ruff check plugins/kgmd/server/ tests/
+ruff format plugins/kgmd/server/ tests/
 ```
 
 ## Contributing
@@ -132,7 +132,7 @@ ruff format server/ tests/
 2. Create a feature branch: `git checkout -b feature/my-change`
 3. Make your changes
 4. Run tests: `make test`
-5. Run linter: `ruff check server/ tests/`
+5. Run linter: `ruff check plugins/kgmd/server/ tests/`
 6. Commit with a clear message explaining *why*
 7. Push and open a pull request
 

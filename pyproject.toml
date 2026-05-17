@@ -1,6 +1,6 @@
 [project]
 name = "kgmd-desktop"
-version = "0.2.0"
+version = "0.3.0"
 description = "Knowledge Graph for Markdown — Claude Desktop Extension"
 requires-python = ">=3.10"
 dependencies = [

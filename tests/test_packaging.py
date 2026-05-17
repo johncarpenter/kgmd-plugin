@@ -24,7 +24,7 @@ def test_manifest_server_config():
     data = json.loads(manifest_path.read_text())
     server = data["server"]
     assert server["type"] in ("python", "node", "binary")
-    assert server["entry_point"] == "server/main.py"
+    assert server["entry_point"] == "plugins/kgmd/server/main.py"
     assert "mcp_config" in server
     assert "command" in server["mcp_config"]
     assert "args" in server["mcp_config"]
@@ -39,7 +39,7 @@ def test_manifest_user_config():
 
 
 def test_entry_point_exists():
-    entry = ROOT / "server" / "main.py"
+    entry = ROOT / "plugins" / "kgmd" / "server" / "main.py"
     assert entry.exists(), "server/main.py must exist"
 
 
@@ -65,7 +65,7 @@ def test_pyproject_dependencies():
 
 
 def test_server_modules_exist():
-    server_dir = ROOT / "server"
+    server_dir = ROOT / "plugins" / "kgmd" / "server"
     required = [
         "__init__.py",
         "main.py",
@@ -84,7 +84,7 @@ def test_server_modules_exist():
 
 def test_no_litellm_imports():
     """Ensure no module imports litellm (plugin uses Claude directly)."""
-    server_dir = ROOT / "server"
+    server_dir = ROOT / "plugins" / "kgmd" / "server"
     for py_file in server_dir.glob("*.py"):
         content = py_file.read_text()
         assert "import litellm" not in content, f"{py_file.name} must not import litellm"

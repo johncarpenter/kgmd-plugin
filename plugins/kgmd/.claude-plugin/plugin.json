@@ -1,6 +1,6 @@
 {
   "name": "kgmd",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Build and query knowledge graphs from markdown files. Extract entities, resolve duplicates, induce schemas — all powered by Claude, no API keys needed.",
   "author": {
     "name": "John Carpenter"
