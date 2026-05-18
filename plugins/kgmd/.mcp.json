@@ -1,8 +1,11 @@
 {
   "mcpServers": {
     "kgmd": {
-      "command": "node",
-      "args": ["${CLAUDE_PLUGIN_DATA}/dist/index.js"]
+      "command": "bash",
+      "args": ["${pluginDir}/scripts/start.sh"],
+      "env": {
+        "USER_CONFIG_DOCUMENTS_PATH": "${user_config.documents_path}"
+      }
     }
   }
 }

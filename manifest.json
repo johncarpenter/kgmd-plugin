@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "kgmd",
   "display_name": "Knowledge Graph for Markdown",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "Build and query a knowledge graph from your markdown files. Extract people, projects, companies, and the relationships between them.",
   "author": {
     "name": "John Carpenter",
@@ -10,10 +10,10 @@
   },
   "server": {
     "type": "node",
-    "entry_point": "${CLAUDE_PLUGIN_DATA}/dist/index.js",
+    "entry_point": "plugins/kgmd/scripts/start.sh",
     "mcp_config": {
-      "command": "node",
-      "args": ["${CLAUDE_PLUGIN_DATA}/dist/index.js"],
+      "command": "bash",
+      "args": ["${pluginDir}/scripts/start.sh"],
       "env": {
         "USER_CONFIG_DOCUMENTS_PATH": "${user_config.documents_path}"
       }

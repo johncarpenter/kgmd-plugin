@@ -20,7 +20,6 @@ pack: build
 		plugins/kgmd/server/tsconfig.json \
 		plugins/kgmd/.claude-plugin/ \
 		plugins/kgmd/.mcp.json \
-		plugins/kgmd/hooks/ \
 		plugins/kgmd/scripts/ \
 		plugins/kgmd/commands/ \
 		plugins/kgmd/skills/ \
