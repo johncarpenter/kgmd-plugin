@@ -14,14 +14,17 @@ pack: build
 	@rm -f $(MCPB_NAME)-$(VERSION).mcpb
 	@zip -r $(MCPB_NAME)-$(VERSION).mcpb \
 		manifest.json \
-		plugins/kgmd/server/dist/ \
+		plugins/kgmd/server/src/ \
 		plugins/kgmd/server/package.json \
-		plugins/kgmd/server/node_modules/ \
+		plugins/kgmd/server/package-lock.json \
+		plugins/kgmd/server/tsconfig.json \
 		plugins/kgmd/.claude-plugin/ \
 		plugins/kgmd/.mcp.json \
+		plugins/kgmd/hooks/ \
+		plugins/kgmd/scripts/ \
 		plugins/kgmd/commands/ \
 		plugins/kgmd/skills/ \
-		-x "*.ts" "*.map" "*__pycache__*"
+		-x "*__pycache__*"
 	@echo "Done: $(MCPB_NAME)-$(VERSION).mcpb"
 
 clean:

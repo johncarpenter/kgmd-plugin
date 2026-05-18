@@ -2,7 +2,7 @@
   "mcpServers": {
     "kgmd": {
       "command": "node",
-      "args": ["${pluginDir}/server/dist/index.js"]
+      "args": ["${CLAUDE_PLUGIN_DATA}/dist/index.js"]
     }
   }
 }

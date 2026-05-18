@@ -10,10 +10,10 @@
   },
   "server": {
     "type": "node",
-    "entry_point": "plugins/kgmd/server/dist/index.js",
+    "entry_point": "${CLAUDE_PLUGIN_DATA}/dist/index.js",
     "mcp_config": {
       "command": "node",
-      "args": ["${__dirname}/plugins/kgmd/server/dist/index.js"],
+      "args": ["${CLAUDE_PLUGIN_DATA}/dist/index.js"],
       "env": {
         "USER_CONFIG_DOCUMENTS_PATH": "${user_config.documents_path}"
       }
