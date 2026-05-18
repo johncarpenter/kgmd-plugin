@@ -31,18 +31,21 @@ export function registerQueryTools(
     { query: z.string(), limit: z.number().default(10) },
     async ({ query, limit }) => {
       const conn = getConn();
-      const config = getConfig();
-      const embedder = getEmbedder(config);
-      const queryVec = (await embedder.embed([query]))[0];
-      const results = searchChunks(conn, queryVec, limit);
-      conn.close();
+      try {
+        const config = getConfig();
+        const embedder = getEmbedder(config);
+        const queryVec = (await embedder.embed([query]))[0];
+        const results = searchChunks(conn, queryVec, limit);
 
-      const cleaned = results.map((r) => ({
-        chunk_text: r.chunk_text,
-        document_path: r.document_path,
-        entities: r.entities,
-      }));
-      return { content: [{ type: "text" as const, text: JSON.stringify(cleaned, null, 2) }] };
+        const cleaned = results.map((r) => ({
+          chunk_text: r.chunk_text,
+          document_path: r.document_path,
+          entities: r.entities,
+        }));
+        return { content: [{ type: "text" as const, text: JSON.stringify(cleaned, null, 2) }] };
+      } finally {
+        conn.close();
+      }
     }
   );
 

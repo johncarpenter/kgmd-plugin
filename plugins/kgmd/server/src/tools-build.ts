@@ -518,68 +518,75 @@ The survivor entity absorbs all mentions and relations from duplicates. Duplicat
     },
     async ({ merges }) => {
       const conn = getConn();
-      const now = new Date().toISOString();
-      let mergesApplied = 0;
+      try {
+        const now = new Date().toISOString();
+        let mergesApplied = 0;
 
-      const selectEntity = conn.prepare("SELECT id FROM entities WHERE canonical_name = ?");
-      const redirectMentions = conn.prepare(
-        "UPDATE entity_mentions SET entity_id = ? WHERE entity_id = ?"
-      );
-      const redirectRelSubject = conn.prepare(
-        "UPDATE OR IGNORE relations SET subject_id = ? WHERE subject_id = ?"
-      );
-      const redirectRelObject = conn.prepare(
-        "UPDATE OR IGNORE relations SET object_id = ? WHERE object_id = ?"
-      );
-      const deleteOrphanRelsSubj = conn.prepare(
-        "DELETE FROM relations WHERE subject_id = ?"
-      );
-      const deleteOrphanRelsObj = conn.prepare(
-        "DELETE FROM relations WHERE object_id = ?"
-      );
-      const deleteEntity = conn.prepare("DELETE FROM entities WHERE id = ?");
-      const updateTimestamp = conn.prepare(
-        "UPDATE entities SET updated_at = ? WHERE id = ?"
-      );
+        const selectEntity = conn.prepare("SELECT id FROM entities WHERE canonical_name = ?");
+        const redirectMentions = conn.prepare(
+          "UPDATE entity_mentions SET entity_id = ? WHERE entity_id = ?"
+        );
+        const redirectRelSubject = conn.prepare(
+          "UPDATE OR IGNORE relations SET subject_id = ? WHERE subject_id = ?"
+        );
+        const redirectRelObject = conn.prepare(
+          "UPDATE OR IGNORE relations SET object_id = ? WHERE object_id = ?"
+        );
+        const deleteOrphanRelsSubj = conn.prepare(
+          "DELETE FROM relations WHERE subject_id = ?"
+        );
+        const deleteOrphanRelsObj = conn.prepare(
+          "DELETE FROM relations WHERE object_id = ?"
+        );
+        const deleteEntity = conn.prepare("DELETE FROM entities WHERE id = ?");
+        const updateTimestamp = conn.prepare(
+          "UPDATE entities SET updated_at = ? WHERE id = ?"
+        );
 
-      for (const merge of merges) {
-        const survivorRow = selectEntity.get(merge.survivor) as { id: number } | undefined;
-        if (!survivorRow) continue;
-        const survivorId = survivorRow.id;
+        const doMerges = conn.transaction(() => {
+          for (const merge of merges) {
+            const survivorRow = selectEntity.get(merge.survivor) as { id: number } | undefined;
+            if (!survivorRow) continue;
+            const survivorId = survivorRow.id;
 
-        for (const dupName of merge.duplicates) {
-          const dupRow = selectEntity.get(dupName) as { id: number } | undefined;
-          if (!dupRow) continue;
-          const dupId = dupRow.id;
+            for (const dupName of merge.duplicates) {
+              const dupRow = selectEntity.get(dupName) as { id: number } | undefined;
+              if (!dupRow) continue;
+              const dupId = dupRow.id;
 
-          redirectMentions.run(survivorId, dupId);
-          redirectRelSubject.run(survivorId, dupId);
-          redirectRelObject.run(survivorId, dupId);
-          deleteOrphanRelsSubj.run(dupId);
-          deleteOrphanRelsObj.run(dupId);
-          deleteEntity.run(dupId);
-          mergesApplied++;
-        }
+              redirectMentions.run(survivorId, dupId);
+              redirectRelSubject.run(survivorId, dupId);
+              redirectRelObject.run(survivorId, dupId);
+              deleteOrphanRelsSubj.run(dupId);
+              deleteOrphanRelsObj.run(dupId);
+              deleteEntity.run(dupId);
+              mergesApplied++;
+            }
 
-        updateTimestamp.run(now, survivorId);
+            updateTimestamp.run(now, survivorId);
+          }
+
+          // Delete orphaned vec embeddings
+          conn.exec(
+            "DELETE FROM vec_entity_mentions WHERE mention_id NOT IN (SELECT id FROM entity_mentions)"
+          );
+        });
+
+        doMerges();
+
+        const entitiesRemaining = (
+          conn.prepare("SELECT COUNT(*) as cnt FROM entities").get() as { cnt: number }
+        ).cnt;
+
+        const result = {
+          merges_applied: mergesApplied,
+          entities_remaining: entitiesRemaining,
+          message: `Applied ${mergesApplied} merges. ${entitiesRemaining} entities remain.`,
+        };
+        return { content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }] };
+      } finally {
+        conn.close();
       }
-
-      // Delete orphaned vec embeddings
-      conn.exec(
-        "DELETE FROM vec_entity_mentions WHERE mention_id NOT IN (SELECT id FROM entity_mentions)"
-      );
-
-      const entitiesRemaining = (
-        conn.prepare("SELECT COUNT(*) as cnt FROM entities").get() as { cnt: number }
-      ).cnt;
-      conn.close();
-
-      const result = {
-        merges_applied: mergesApplied,
-        entities_remaining: entitiesRemaining,
-        message: `Applied ${mergesApplied} merges. ${entitiesRemaining} entities remain.`,
-      };
-      return { content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }] };
     }
   );
 
