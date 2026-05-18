@@ -49,7 +49,7 @@ function getConfig(directory?: string): KgmdConfig {
 // ---------------------------------------------------------------------------
 
 const server = new McpServer(
-  { name: "kgmd", version: "0.4.0" },
+  { name: "kgmd", version: "0.4.1" },
   {
     instructions: `Knowledge Graph for Markdown — build and query a knowledge graph from your documents.
 
