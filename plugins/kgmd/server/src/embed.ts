@@ -4,6 +4,7 @@
 
 import type { Database as DatabaseType } from "better-sqlite3";
 import type { KgmdConfig } from "./config.js";
+import { checkEmbeddingModel } from "./db.js";
 
 export interface Embedder {
   embed(texts: string[]): Promise<number[][]>;
@@ -63,6 +64,7 @@ export function getEmbedder(config: KgmdConfig): Embedder {
 }
 
 export async function embedNewChunks(db: DatabaseType, embedder: Embedder): Promise<number> {
+  checkEmbeddingModel(db, embedder.modelId());
   const rows = db
     .prepare(
       `SELECT c.id, c.content FROM chunks c
@@ -90,6 +92,7 @@ export async function embedNewChunks(db: DatabaseType, embedder: Embedder): Prom
 }
 
 export async function embedNewMentions(db: DatabaseType, embedder: Embedder): Promise<number> {
+  checkEmbeddingModel(db, embedder.modelId());
   const rows = db
     .prepare(
       `SELECT em.id, em.surface_form FROM entity_mentions em

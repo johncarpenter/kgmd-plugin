@@ -388,11 +388,13 @@ export function findPath(
   for (let i = 0; i < pathNodes.length - 1; i++) {
     const u = pathNodes[i];
     const v = pathNodes[i + 1];
-    if (G.hasEdge(u, v)) {
-      const attrs = G.getEdgeAttributes(G.edge(u, v)!);
+    const uvEdges = G.edges(u, v);
+    const vuEdges = G.edges(v, u);
+    if (uvEdges.length > 0) {
+      const attrs = G.getEdgeAttributes(uvEdges[0]);
       edges.push({ source: u, target: v, predicate: attrs.predicate });
-    } else if (G.hasEdge(v, u)) {
-      const attrs = G.getEdgeAttributes(G.edge(v, u)!);
+    } else if (vuEdges.length > 0) {
+      const attrs = G.getEdgeAttributes(vuEdges[0]);
       edges.push({ source: v, target: u, predicate: attrs.predicate });
     }
   }
