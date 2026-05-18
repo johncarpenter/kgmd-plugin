@@ -77,7 +77,7 @@ export function registerBuildTools(
   server.tool(
     "ingest_documents",
     "Scan directory for markdown files, chunk them, and store chunks in the database. This is a pure file I/O operation — no LLM calls needed. It finds markdown files, splits them into chunks, and stores them ready for extraction. Supports incremental updates: unchanged files are skipped automatically.",
-    { directory: z.string().optional(), pattern: z.string().default("**/*.md") },
+    { directory: z.string().optional() },
     async ({ directory }) => {
       const corpusDir = directory ?? getCorpusDir();
       const dbPath = join(corpusDir, ".kgmd", "graph.db");
@@ -241,81 +241,98 @@ After storing all chunks for a document, marks the document as fully extracted.`
          VALUES (?, ?, ?, ?, ?, ?, '{}', ?)`
       );
 
-      for (const extraction of extractions) {
-        const chunkId = extraction.chunk_id;
+      const doExtraction = conn.transaction(() => {
+        for (const extraction of extractions) {
+          const chunkId = extraction.chunk_id;
 
-        // Track which documents we're processing
-        const docRow = selectDoc.get(chunkId) as
-          | { id: number; content_hash: string }
-          | undefined;
-        if (docRow) {
-          docsSeen.set(docRow.id, docRow.content_hash);
-        }
-
-        // Store entities
-        for (const ent of extraction.entities) {
-          const entName = ent.name;
-          const entType = ent.type;
-          const attributes = JSON.stringify(ent.attributes ?? {});
-
-          const existing = selectEntity.get(entName, entType) as
-            | { id: number; attributes: string }
+          // Track which documents we're processing
+          const docRow = selectDoc.get(chunkId) as
+            | { id: number; content_hash: string }
             | undefined;
-
-          let entityId: number;
-          if (existing) {
-            entityId = existing.id;
-            const oldAttrs = JSON.parse(existing.attributes);
-            const newAttrs = ent.attributes ?? {};
-            Object.assign(oldAttrs, newAttrs);
-            updateEntity.run(JSON.stringify(oldAttrs), now, entityId);
-          } else {
-            const result = insertEntity.run(entName, entType, attributes, now, now);
-            entityId = Number(result.lastInsertRowid);
-            entitiesStored++;
+          if (docRow) {
+            docsSeen.set(docRow.id, docRow.content_hash);
           }
 
-          insertMention.run(entityId, entName, chunkId, runId, ent.confidence ?? 1.0);
-        }
+          // Store entities
+          for (const ent of extraction.entities) {
+            const entName = ent.name;
+            const entType = ent.type;
+            const attributes = JSON.stringify(ent.attributes ?? {});
 
-        // Store relations
-        for (const rel of extraction.relations) {
-          const subjRow = selectEntityByName.get(rel.subject) as { id: number } | undefined;
-          const objRow = selectEntityByName.get(rel.object) as { id: number } | undefined;
+            const existing = selectEntity.get(entName, entType) as
+              | { id: number; attributes: string }
+              | undefined;
 
-          if (!subjRow || !objRow) continue;
+            let entityId: number;
+            if (existing) {
+              entityId = existing.id;
+              const oldAttrs = JSON.parse(existing.attributes);
+              const newAttrs = ent.attributes ?? {};
+              Object.assign(oldAttrs, newAttrs);
+              updateEntity.run(JSON.stringify(oldAttrs), now, entityId);
+            } else {
+              const result = insertEntity.run(entName, entType, attributes, now, now);
+              entityId = Number(result.lastInsertRowid);
+              entitiesStored++;
+            }
 
-          try {
-            insertRelation.run(
-              subjRow.id,
-              rel.predicate,
-              objRow.id,
-              chunkId,
-              runId,
-              rel.confidence,
-              now
-            );
-            relationsStored++;
-          } catch {
-            // Duplicate relation — ignore
+            insertMention.run(entityId, entName, chunkId, runId, ent.confidence ?? 1.0);
+          }
+
+          // Store relations
+          for (const rel of extraction.relations) {
+            const subjRow = selectEntityByName.get(rel.subject) as { id: number } | undefined;
+            const objRow = selectEntityByName.get(rel.object) as { id: number } | undefined;
+
+            if (!subjRow || !objRow) continue;
+
+            try {
+              insertRelation.run(
+                subjRow.id,
+                rel.predicate,
+                objRow.id,
+                chunkId,
+                runId,
+                rel.confidence,
+                now
+              );
+              relationsStored++;
+            } catch {
+              // Duplicate relation — ignore
+            }
           }
         }
-      }
 
-      // Mark documents as extracted
-      const updateDocHash = conn.prepare(
-        "UPDATE documents SET last_extracted_hash = ? WHERE id = ?"
-      );
-      for (const [docId, contentHash] of docsSeen) {
-        updateDocHash.run(contentHash, docId);
-      }
+        // Only mark a document as extracted when ALL its chunks have been processed
+        const updateDocHash = conn.prepare(
+          "UPDATE documents SET last_extracted_hash = ? WHERE id = ?"
+        );
+        const submittedChunkIds = new Set(extractions.map((e) => e.chunk_id));
+        const getDocChunkIds = conn.prepare(
+          "SELECT id FROM chunks WHERE document_id = ?"
+        );
+        const chunkHasMentions = conn.prepare(
+          "SELECT 1 FROM entity_mentions WHERE chunk_id = ? LIMIT 1"
+        );
+        for (const [docId, contentHash] of docsSeen) {
+          const docChunks = getDocChunkIds.all(docId) as Array<{ id: number }>;
+          const allProcessed = docChunks.every(
+            (c) => submittedChunkIds.has(c.id) || chunkHasMentions.get(c.id) != null
+          );
+          if (allProcessed) {
+            updateDocHash.run(contentHash, docId);
+          }
+        }
 
-      // Update run stats
-      conn
-        .prepare(
-          "UPDATE extraction_runs SET finished_at = ?, documents_processed = ? WHERE id = ?"
-        )
-        .run(new Date().toISOString(), docsSeen.size, runId);
+        // Update run stats
+        conn
+          .prepare(
+            "UPDATE extraction_runs SET finished_at = ?, documents_processed = ? WHERE id = ?"
+          )
+          .run(new Date().toISOString(), docsSeen.size, runId);
+      });
+
+      doExtraction();
 
       conn.close();
 
@@ -335,146 +352,149 @@ After storing all chunks for a document, marks the document as fully extracted.`
     {},
     async () => {
       const conn = getConn();
-      const config = getConfig();
+      try {
+        const config = getConfig();
 
-      // Ensure all mentions are embedded
-      const embedder = getEmbedder(config);
-      await embedNewMentions(conn, embedder);
+        // Ensure all mentions are embedded
+        const embedder = getEmbedder(config);
+        await embedNewMentions(conn, embedder);
 
-      const threshold = config.resolution?.similarity_threshold ?? 0.85;
-      const maxClusterSize = config.resolution?.max_cluster_size ?? 10;
+        const threshold = config.resolution?.similarity_threshold ?? 0.85;
+        const maxClusterSize = config.resolution?.max_cluster_size ?? 10;
 
-      // Get all entities
-      const rows = conn
-        .prepare(
-          `SELECT e.id, e.canonical_name, e.entity_type
-           FROM entities e
-           ORDER BY e.entity_type, e.canonical_name`
-        )
-        .all() as Array<{
-        id: number;
-        canonical_name: string;
-        entity_type: string;
-      }>;
-
-      // Get entity embeddings (average of mention embeddings)
-      const entityEmbeddings = new Map<
-        number,
-        { name: string; type: string; vec: number[] }
-      >();
-
-      const getMentionEmbeddings = conn.prepare(
-        `SELECT v.embedding FROM vec_entity_mentions v
-         JOIN entity_mentions em ON em.id = v.mention_id
-         WHERE em.entity_id = ?`
-      );
-
-      for (const row of rows) {
-        const mentionRows = getMentionEmbeddings.all(row.id) as Array<{
-          embedding: Buffer;
+        // Get all entities
+        const rows = conn
+          .prepare(
+            `SELECT e.id, e.canonical_name, e.entity_type
+             FROM entities e
+             ORDER BY e.entity_type, e.canonical_name`
+          )
+          .all() as Array<{
+          id: number;
+          canonical_name: string;
+          entity_type: string;
         }>;
 
-        if (mentionRows.length > 0) {
-          const dim = mentionRows[0].embedding.byteLength / 4;
-          const vecs = mentionRows.map((mr) => deserializeVec(mr.embedding, dim));
-          const avgVec = new Array(dim).fill(0);
-          for (const vec of vecs) {
-            for (let i = 0; i < dim; i++) avgVec[i] += vec[i];
+        // Get entity embeddings (average of mention embeddings)
+        const entityEmbeddings = new Map<
+          number,
+          { name: string; type: string; vec: number[] }
+        >();
+
+        const getMentionEmbeddings = conn.prepare(
+          `SELECT v.embedding FROM vec_entity_mentions v
+           JOIN entity_mentions em ON em.id = v.mention_id
+           WHERE em.entity_id = ?`
+        );
+
+        for (const row of rows) {
+          const mentionRows = getMentionEmbeddings.all(row.id) as Array<{
+            embedding: Buffer;
+          }>;
+
+          if (mentionRows.length > 0) {
+            const dim = mentionRows[0].embedding.byteLength / 4;
+            const vecs = mentionRows.map((mr) => deserializeVec(mr.embedding, dim));
+            const avgVec = new Array(dim).fill(0);
+            for (const vec of vecs) {
+              for (let i = 0; i < dim; i++) avgVec[i] += vec[i];
+            }
+            for (let i = 0; i < dim; i++) avgVec[i] /= vecs.length;
+
+            entityEmbeddings.set(row.id, {
+              name: row.canonical_name,
+              type: row.entity_type,
+              vec: avgVec,
+            });
           }
-          for (let i = 0; i < dim; i++) avgVec[i] /= vecs.length;
-
-          entityEmbeddings.set(row.id, {
-            name: row.canonical_name,
-            type: row.entity_type,
-            vec: avgVec,
-          });
         }
-      }
 
-      // Cluster by type then similarity
-      const candidates: Array<Record<string, unknown>> = [];
-      const byType = new Map<string, number[]>();
-      for (const [eid, info] of entityEmbeddings) {
-        const list = byType.get(info.type) ?? [];
-        list.push(eid);
-        byType.set(info.type, list);
-      }
+        // Cluster by type then similarity
+        const candidates: Array<Record<string, unknown>> = [];
+        const byType = new Map<string, number[]>();
+        for (const [eid, info] of entityEmbeddings) {
+          const list = byType.get(info.type) ?? [];
+          list.push(eid);
+          byType.set(info.type, list);
+        }
 
-      const getMentionCount = conn.prepare(
-        "SELECT COUNT(*) as cnt FROM entity_mentions WHERE entity_id = ?"
-      );
+        const getMentionCount = conn.prepare(
+          "SELECT COUNT(*) as cnt FROM entity_mentions WHERE entity_id = ?"
+        );
 
-      for (const [entityType, eids] of byType) {
-        if (eids.length < 2) continue;
+        for (const [entityType, eids] of byType) {
+          if (eids.length < 2) continue;
 
-        const clusters: Array<Set<number>> = [];
-        const clustered = new Set<number>();
+          const clusters: Array<Set<number>> = [];
+          const clustered = new Set<number>();
 
-        for (let i = 0; i < eids.length; i++) {
-          const eidA = eids[i];
-          if (clustered.has(eidA)) continue;
+          for (let i = 0; i < eids.length; i++) {
+            const eidA = eids[i];
+            if (clustered.has(eidA)) continue;
 
-          const cluster = new Set([eidA]);
-          const vecA = entityEmbeddings.get(eidA)!.vec;
-          const normA = Math.sqrt(vecA.reduce((s, x) => s + x * x, 0));
-          if (normA === 0) continue;
+            const cluster = new Set([eidA]);
+            const vecA = entityEmbeddings.get(eidA)!.vec;
+            const normA = Math.sqrt(vecA.reduce((s, x) => s + x * x, 0));
+            if (normA === 0) continue;
 
-          for (let j = i + 1; j < eids.length; j++) {
-            const eidB = eids[j];
-            if (clustered.has(eidB)) continue;
-            if (cluster.size >= maxClusterSize) break;
+            for (let j = i + 1; j < eids.length; j++) {
+              const eidB = eids[j];
+              if (clustered.has(eidB)) continue;
+              if (cluster.size >= maxClusterSize) break;
 
-            const vecB = entityEmbeddings.get(eidB)!.vec;
-            const normB = Math.sqrt(vecB.reduce((s, x) => s + x * x, 0));
-            if (normB === 0) continue;
+              const vecB = entityEmbeddings.get(eidB)!.vec;
+              const normB = Math.sqrt(vecB.reduce((s, x) => s + x * x, 0));
+              if (normB === 0) continue;
 
-            let dot = 0;
-            for (let k = 0; k < vecA.length; k++) dot += vecA[k] * vecB[k];
-            const similarity = dot / (normA * normB);
+              let dot = 0;
+              for (let k = 0; k < vecA.length; k++) dot += vecA[k] * vecB[k];
+              const similarity = dot / (normA * normB);
 
-            if (similarity >= threshold) {
-              cluster.add(eidB);
-              clustered.add(eidB);
+              if (similarity >= threshold) {
+                cluster.add(eidB);
+                clustered.add(eidB);
+              }
+            }
+
+            if (cluster.size > 1) {
+              clusters.push(cluster);
+              for (const id of cluster) clustered.add(id);
             }
           }
 
-          if (cluster.size > 1) {
-            clusters.push(cluster);
-            for (const id of cluster) clustered.add(id);
-          }
-        }
+          for (let clusterIdx = 0; clusterIdx < clusters.length; clusterIdx++) {
+            const cluster = clusters[clusterIdx];
+            const entitiesInCluster: Array<Record<string, unknown>> = [];
 
-        for (let clusterIdx = 0; clusterIdx < clusters.length; clusterIdx++) {
-          const cluster = clusters[clusterIdx];
-          const entitiesInCluster: Array<Record<string, unknown>> = [];
+            for (const eid of cluster) {
+              const info = entityEmbeddings.get(eid)!;
+              const mentionCount = (getMentionCount.get(eid) as { cnt: number }).cnt;
+              entitiesInCluster.push({
+                name: info.name,
+                type: info.type,
+                mention_count: mentionCount,
+              });
+            }
 
-          for (const eid of cluster) {
-            const info = entityEmbeddings.get(eid)!;
-            const mentionCount = (getMentionCount.get(eid) as { cnt: number }).cnt;
-            entitiesInCluster.push({
-              name: info.name,
-              type: info.type,
-              mention_count: mentionCount,
+            entitiesInCluster.sort(
+              (a, b) => (b.mention_count as number) - (a.mention_count as number)
+            );
+
+            candidates.push({
+              cluster_id: `${entityType}_${clusterIdx}`,
+              entity_type: entityType,
+              entities: entitiesInCluster,
+              suggested_survivor: entitiesInCluster[0].name,
             });
           }
-
-          entitiesInCluster.sort(
-            (a, b) => (b.mention_count as number) - (a.mention_count as number)
-          );
-
-          candidates.push({
-            cluster_id: `${entityType}_${clusterIdx}`,
-            entity_type: entityType,
-            entities: entitiesInCluster,
-            suggested_survivor: entitiesInCluster[0].name,
-          });
         }
-      }
 
-      conn.close();
-      return {
-        content: [{ type: "text" as const, text: JSON.stringify(candidates, null, 2) }],
-      };
+        return {
+          content: [{ type: "text" as const, text: JSON.stringify(candidates, null, 2) }],
+        };
+      } finally {
+        conn.close();
+      }
     }
   );
 
