@@ -1,34 +1,30 @@
 # kgmd — Knowledge Graph for Markdown
 
-Build and query knowledge graphs from your markdown files — no terminal, no API keys required.
+Build and query knowledge graphs from your markdown files — no API keys required.
 
 Claude acts as the LLM directly: it reads your documents, extracts entities and relationships, resolves duplicates, and induces a typed schema. The MCP server handles storage, embeddings, clustering, and graph queries.
 
 ## Getting Started
 
-### Cowork
-
-In Cowork, open **Settings → Plugins → Add plugin** and either:
-
-- **Paste this repo URL** — `https://github.com/johncarpenter/kgmd-plugin` — then select the kgmd plugin from the list, or
-- **Upload a zip** — zip the `plugins/kgmd/` directory and drop it in.
-
 ### Claude Code
 
 ```bash
-# Add the marketplace
-claude plugin marketplace add johncarpenter/kgmd-plugin
-
-# Install the plugin
-claude plugin install kgmd@kgmd
+claude plugin install kgmd from johncarpenter/kgmd-plugin
 ```
 
-### Desktop Extension only (.mcpb)
+The MCP server bootstraps automatically on first use — `npm ci` + `tsc` run once, then the server starts. Requires Node.js 18+.
 
-If you only need the MCP server without skills/commands (query-only against a pre-built graph):
+### Standalone MCP Server
 
-1. Download `kgmd-desktop-0.2.0.mcpb` from releases
-2. Open Claude Desktop → Settings → Extensions → Install from file
+If you want to use the MCP server directly (e.g. with another MCP client):
+
+```bash
+git clone https://github.com/johncarpenter/kgmd-plugin.git
+cd kgmd-plugin/plugins/kgmd/server
+npm install
+npm run build
+node dist/index.js
+```
 
 ## Usage
 
@@ -47,30 +43,6 @@ Or just ask naturally:
 > "Build a knowledge graph from my documents"
 > "Who is connected to Brian Anderson?"
 > "Find the path between Project Alpha and Acme Corp"
-
-## Repository Layout
-
-```
-.claude-plugin/
-  marketplace.json              # Plugin marketplace manifest
-plugins/
-  kgmd/
-    .claude-plugin/plugin.json  # Plugin metadata
-    .mcp.json                   # MCP server configuration (local Python)
-    commands/                   # Slash commands (/search, /explore, /entities, /connections)
-    skills/                     # Guided workflows (build-graph, reindex, explore-graph)
-    server/                     # MCP server implementation (bundled with plugin)
-      main.py                   # Entry point + workflow instructions
-      tools_query.py            # 7 query tools
-      tools_build.py            # 8 build tools (Claude-driven extraction)
-      db.py                     # SQLite + sqlite-vec
-      schema.py                 # SQL DDL + Pydantic models
-      query.py                  # Graph queries
-      embed.py                  # fastembed embeddings (local)
-      config.py                 # YAML config loading
-      ingest.py                 # Markdown chunking
-tests/                          # Test suite
-```
 
 ## Available MCP Tools
 
@@ -92,19 +64,84 @@ tests/                          # Test suite
 | `get_induction_stats` | Build | Entity/relation statistics |
 | `store_schema` | Build | Store generated schema |
 
+## Repository Layout
+
+```
+manifest.json                   # Plugin marketplace manifest
+plugins/
+  kgmd/
+    .claude-plugin/plugin.json  # Plugin metadata
+    .mcp.json                   # MCP server configuration
+    scripts/start.sh            # Bootstrap script (npm ci + tsc on first run)
+    commands/                   # Slash commands (/search, /explore, /entities, /connections)
+    skills/                     # Guided workflows (build-graph, reindex, explore-graph)
+    server/
+      src/
+        index.ts                # Entry point + MCP server setup
+        tools-query.ts          # 7 query tools
+        tools-build.ts          # 8 build tools (Claude-driven extraction)
+        db.ts                   # SQLite + sqlite-vec connection management
+        schema.ts               # SQL DDL + Zod schemas
+        query.ts                # Graph queries (graphology)
+        embed.ts                # @huggingface/transformers embeddings (local ONNX)
+        config.ts               # YAML config loading
+        ingest.ts               # Markdown chunking
+        prompts.ts              # MCP prompt templates
+      tests/                    # vitest test suite
+      package.json
+      tsconfig.json
+```
+
+## Architecture
+
+The key insight: **Claude is already running**. Instead of calling an external LLM for extraction, the plugin inverts the flow:
+
+```
+Claude reads documents
+  -> Claude extracts entities + relations
+  -> MCP: store_extractions()
+  -> MCP: get_resolution_candidates() (local embeddings + clustering)
+  -> Claude verifies merge candidates
+  -> MCP: apply_merges()
+  -> Claude induces schema
+  -> MCP: store_schema()
+```
+
+This removes the need for API keys and external LLM calls entirely.
+
+### Technology Stack
+
+| Component | Library |
+|-----------|---------|
+| MCP SDK | `@modelcontextprotocol/sdk` |
+| Database | `better-sqlite3` + `sqlite-vec` (vector search) |
+| Embeddings | `@huggingface/transformers` (ONNX, `BAAI/bge-small-en-v1.5`, 384-dim) |
+| Graph | `graphology` (BFS, shortest path, multigraph) |
+| Validation | `zod` |
+| Config | `js-yaml` |
+
+All embeddings run locally via ONNX Runtime — no network calls, no API keys. The embedding model (~33 MB) downloads on first use.
+
 ## Development
 
 ### Prerequisites
 
-- Python 3.10+
-- [uv](https://github.com/astral-sh/uv) (recommended) or pip
+- Node.js 18+
+- npm
 
 ### Setup
 
 ```bash
 git clone https://github.com/johncarpenter/kgmd-plugin.git
 cd kgmd-plugin
-pip install -e ".[dev]"
+cd plugins/kgmd/server
+npm install
+```
+
+### Build
+
+```bash
+make build
 ```
 
 ### Run tests
@@ -119,46 +156,20 @@ make test
 make pack
 ```
 
-### Lint
-
-```bash
-ruff check plugins/kgmd/server/ tests/
-ruff format plugins/kgmd/server/ tests/
-```
-
 ## Contributing
 
 1. Fork the repository
 2. Create a feature branch: `git checkout -b feature/my-change`
 3. Make your changes
 4. Run tests: `make test`
-5. Run linter: `ruff check plugins/kgmd/server/ tests/`
-6. Commit with a clear message explaining *why*
-7. Push and open a pull request
+5. Commit with a clear message explaining *why*
+6. Push and open a pull request
 
 ### Guidelines
 
 - Keep the plugin dependency-free from litellm — Claude is the LLM
-- All new tools need tests in `tests/`
-- Vendored modules should stay close to upstream kgmd — minimize divergence
-- Test against a real install in Cowork before releasing
-
-## Architecture
-
-The key insight: **Claude is already running** in Desktop/Cowork. Instead of calling an external LLM for extraction, the plugin inverts the flow:
-
-```
-Claude reads documents →
-  Claude extracts entities + relations →
-  MCP: store_extractions() →
-  MCP: get_resolution_candidates() (local embeddings + clustering) →
-  Claude verifies merge candidates →
-  MCP: apply_merges() →
-  Claude induces schema →
-  MCP: store_schema()
-```
-
-This removes the need for API keys, litellm, and external LLM calls entirely.
+- All new tools need tests in `plugins/kgmd/server/tests/`
+- Test against a real install in Claude Code before releasing
 
 ## License
 
