@@ -1,32 +1,29 @@
 MCPB_NAME = kgmd-desktop
-VERSION = $(shell python3 -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
+VERSION = $(shell node -e "console.log(require('./plugins/kgmd/server/package.json').version)")
 
-.PHONY: pack clean test sync
+.PHONY: build pack clean test
 
-pack:
+build:
+	cd plugins/kgmd/server && npm run build
+
+test:
+	cd plugins/kgmd/server && npm test
+
+pack: build
 	@echo "Building $(MCPB_NAME)-$(VERSION).mcpb"
 	@rm -f $(MCPB_NAME)-$(VERSION).mcpb
 	@zip -r $(MCPB_NAME)-$(VERSION).mcpb \
 		manifest.json \
-		pyproject.toml \
-		plugins/kgmd/server/ \
-		-x "*.pyc" "*__pycache__*" "*.egg-info*"
+		plugins/kgmd/server/dist/ \
+		plugins/kgmd/server/package.json \
+		plugins/kgmd/server/node_modules/ \
+		plugins/kgmd/.claude-plugin/ \
+		plugins/kgmd/.mcp.json \
+		plugins/kgmd/commands/ \
+		plugins/kgmd/skills/ \
+		-x "*.ts" "*.map" "*__pycache__*"
 	@echo "Done: $(MCPB_NAME)-$(VERSION).mcpb"
-
-test:
-	python3 -m pytest tests/ -v
 
 clean:
 	rm -f *.mcpb
-	find . -type d -name __pycache__ -exec rm -rf {} + 2>/dev/null || true
-	find . -type d -name "*.egg-info" -exec rm -rf {} + 2>/dev/null || true
-
-sync:
-	@echo "Syncing vendored modules from kgmd..."
-	cp ../kgmd/kgmd/schema.py plugins/kgmd/server/schema.py
-	cp ../kgmd/kgmd/config.py plugins/kgmd/server/config.py
-	cp ../kgmd/kgmd/db.py plugins/kgmd/server/db.py
-	cp ../kgmd/kgmd/query.py plugins/kgmd/server/query.py
-	cp ../kgmd/kgmd/embed.py plugins/kgmd/server/embed.py
-	cp ../kgmd/kgmd/ingest.py plugins/kgmd/server/ingest.py
-	@echo "Done. Remember to update imports from 'kgmd.X' to relative '.X'"
+	rm -rf plugins/kgmd/server/dist
