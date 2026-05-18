@@ -1,11 +1,8 @@
 {
   "mcpServers": {
     "kgmd": {
-      "command": "python3",
-      "args": ["${pluginDir}/server/main.py"],
-      "env": {
-        "PYTHONPATH": "${pluginDir}/server"
-      }
+      "command": "node",
+      "args": ["${pluginDir}/server/dist/index.js"]
     }
   }
 }
