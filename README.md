@@ -14,6 +14,26 @@ claude plugin install kgmd from johncarpenter/kgmd-plugin
 
 The MCP server bootstraps automatically on first use — `npm ci` + `tsc` run once, then the server starts. Requires Node.js 18+.
 
+### Cowork (Desktop Extension)
+
+Cowork doesn't support the plugin bootstrap flow, so use the pre-built `.mcpb` desktop extension instead:
+
+1. Download the `.mcpb` for your platform from [Releases](https://github.com/johncarpenter/kgmd-plugin/releases) (e.g. `kgmd-desktop-0.4.2-darwin-arm64.mcpb`)
+2. In Cowork, go to **Settings → Extensions → Install from file**
+3. Select the `.mcpb` file
+4. Restart Cowork
+
+The `.mcpb` bundles pre-compiled native modules, so it must match your OS and architecture. If a build isn't available for your platform, you can build it locally:
+
+```bash
+git clone https://github.com/johncarpenter/kgmd-plugin.git
+cd kgmd-plugin
+npm install --prefix plugins/kgmd/server
+make mcpb
+```
+
+This produces `kgmd-desktop-<version>-<os>-<arch>.mcpb` in the repo root.
+
 ### Standalone MCP Server
 
 If you want to use the MCP server directly (e.g. with another MCP client):
@@ -150,10 +170,16 @@ make build
 make test
 ```
 
-### Build the .mcpb package
+### Build the plugin package (source only, for Claude Code)
 
 ```bash
 make pack
+```
+
+### Build the desktop extension (pre-built, for Cowork)
+
+```bash
+make mcpb
 ```
 
 ## Contributing

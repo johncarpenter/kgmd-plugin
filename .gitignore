@@ -1,5 +1,6 @@
 # Build artifacts
 *.mcpb
+.mcpb-staging/
 *.egg-info/
 dist/
 build/
